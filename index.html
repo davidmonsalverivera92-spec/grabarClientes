@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0f0f13">
+<title>Pavoneo 360° · Grabadora</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body {
+    font-family: 'Segoe UI', Arial, sans-serif;
+    background: #0f0f13;
+    color: #e8e8f0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 32px 20px 40px;
+  }
+
+  .logo { font-size: 24px; font-weight: 800; background: linear-gradient(135deg, #a87de8, #7c5cbf); -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin-bottom: 4px; }
+  .subtitle { font-size: 13px; color: #666; margin-bottom: 36px; }
+
+  .card {
+    background: #1a1a24;
+    border: 1px solid #2e2e3e;
+    border-radius: 20px;
+    padding: 28px 24px;
+    width: 100%;
+    max-width: 420px;
+  }
+
+  .field { margin-bottom: 18px; }
+  label { display: block; font-size: 11px; color: #888; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.6px; }
+  input, select {
+    width: 100%;
+    background: #22222e;
+    border: 1px solid #2e2e3e;
+    color: #e8e8f0;
+    padding: 13px 15px;
+    border-radius: 12px;
+    font-size: 16px;
+    outline: none;
+    font-family: inherit;
+    -webkit-appearance: none;
+  }
+  input:focus, select:focus { border-color: #7c5cbf; }
+
+  /* Visualizer */
+  .visualizer {
+    width: 100%;
+    height: 70px;
+    background: #22222e;
+    border-radius: 12px;
+    margin: 20px 0;
+    overflow: hidden;
+    position: relative;
+  }
+  canvas { width: 100%; height: 100%; }
+  .vis-idle {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #444;
+    font-size: 13px;
+  }
+
+  /* Timer */
+  .timer {
+    font-size: 58px;
+    font-weight: 800;
+    text-align: center;
+    letter-spacing: -2px;
+    font-variant-numeric: tabular-nums;
+    color: #e8e8f0;
+    margin: 4px 0 20px;
+    transition: color 0.3s;
+  }
+  .timer.recording { color: #e74c3c; }
+
+  /* Button */
+  .btn-rec {
+    width: 100%;
+    padding: 18px;
+    border: none;
+    border-radius: 14px;
+    font-size: 17px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s;
+    letter-spacing: 0.3px;
+  }
+  .btn-rec.idle { background: linear-gradient(135deg, #7c5cbf, #a87de8); color: white; }
+  .btn-rec.idle:active { transform: scale(0.97); }
+  .btn-rec.recording { background: #e74c3c; color: white; animation: pulse 1.5s infinite; }
+  .btn-rec.uploading { background: #444; color: #999; cursor: not-allowed; }
+  @keyframes pulse { 0%,100%{transform:scale(1)} 50%{transform:scale(0.97)} }
+
+  /* Status */
+  .status {
+    text-align: center;
+    font-size: 13px;
+    color: #666;
+    margin-top: 14px;
+    min-height: 20px;
+    line-height: 1.4;
+  }
+  .status.ok { color: #2ecc71; }
+  .status.error { color: #e74c3c; }
+  .status.uploading { color: #f1c40f; }
+
+  /* History */
+  .history { margin-top: 24px; width: 100%; max-width: 420px; }
+  .history-title { font-size: 11px; color: #666; text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 10px; padding: 0 4px; }
+  .history-item {
+    background: #1a1a24;
+    border: 1px solid #2e2e3e;
+    border-radius: 12px;
+    padding: 14px 16px;
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .h-dot { width: 10px; height: 10px; border-radius: 50%; background: #2ecc71; flex-shrink: 0; }
+  .h-info { flex: 1; min-width: 0; }
+  .h-name { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .h-meta { font-size: 11px; color: #666; margin-top: 2px; }
+  .h-badge { font-size: 11px; color: #2ecc71; font-weight: 600; }
+
+  /* Offline banner */
+  .offline-banner {
+    background: #2a1a00;
+    border: 1px solid #f1c40f44;
+    border-radius: 10px;
+    padding: 10px 14px;
+    font-size: 12px;
+    color: #f1c40f;
+    margin-bottom: 20px;
+    display: none;
+    text-align: center;
+  }
+</style>
+</head>
+<body>
+
+<div class="logo">Pavoneo 360°</div>
+<div class="subtitle">Grabadora de conversaciones</div>
+
+<div class="offline-banner" id="offlineBanner">
+  ⚠️ Sin conexión — el audio se descargará localmente
+</div>
+
+<div class="card">
+  <div class="field">
+    <label for="clientName">Nombre del cliente</label>
+    <input type="text" id="clientName" placeholder="Ej: Oscar García" autocomplete="off" autocapitalize="words">
+  </div>
+  <div class="field">
+    <label for="tipo">Tipo de llamada</label>
+    <select id="tipo">
+      <option value="Conversacion">Conversación con</option>
+      <option value="Seguimiento">Seguimiento</option>
+      <option value="Cierre">Llamada de cierre</option>
+    </select>
+  </div>
+
+  <div class="visualizer">
+    <div class="vis-idle" id="visIdle">🎙 Listo para grabar</div>
+    <canvas id="canvas"></canvas>
+  </div>
+
+  <div class="timer" id="timer">00:00</div>
+
+  <button class="btn-rec idle" id="recBtn" onclick="toggleRecording()">
+    ⏺&nbsp; Iniciar grabación
+  </button>
+
+  <div class="status" id="status">Pulsa el botón para empezar</div>
+</div>
+
+<div class="history" id="historySection" style="display:none">
+  <div class="history-title">Grabaciones de esta sesión</div>
+  <div id="historyList"></div>
+</div>
+
+<script>
+// ── CONFIG ────────────────────────────────────────────────────────────────
+const GAS_URL = 'https://script.google.com/macros/s/AKfycbwyGJJ6BYx_LDRxb78qJqCUW9vbvYoPfAjHhH6hF7bSLYKo8ZWaB077QkPpEWNyRHUKcQ/exec';
+
+// ── STATE ─────────────────────────────────────────────────────────────────
+let mediaRecorder = null;
+let audioChunks = [];
+let stream = null;
+let timerInterval = null;
+let seconds = 0;
+let analyser = null;
+let animFrame = null;
+let history = [];
+let isRecording = false;
+
+const btn = document.getElementById('recBtn');
+const timerEl = document.getElementById('timer');
+const statusEl = document.getElementById('status');
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const visIdle = document.getElementById('visIdle');
+
+// Offline detection
+window.addEventListener('online', () => document.getElementById('offlineBanner').style.display = 'none');
+window.addEventListener('offline', () => document.getElementById('offlineBanner').style.display = 'block');
+if (!navigator.onLine) document.getElementById('offlineBanner').style.display = 'block';
+
+// ── RECORDING ─────────────────────────────────────────────────────────────
+function toggleRecording() {
+  if (isRecording) {
+    stopRecording();
+  } else {
+    startRecording();
+  }
+}
+
+async function startRecording() {
+  const nombre = document.getElementById('clientName').value.trim();
+  if (!nombre) {
+    setStatus('⚠️ Escribe el nombre del cliente primero', 'error');
+    document.getElementById('clientName').focus();
+    return;
+  }
+
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        sampleRate: 44100
+      }
+    });
+  } catch (err) {
+    if (err.name === 'NotAllowedError') {
+      setStatus('❌ Permiso de micrófono denegado. Ve a Ajustes del sitio y permite el micrófono.', 'error');
+    } else {
+      setStatus('❌ No se pudo acceder al micrófono: ' + err.message, 'error');
+    }
+    return;
+  }
+
+  // Start visualizer
+  const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  const source = audioCtx.createMediaStreamSource(stream);
+  analyser = audioCtx.createAnalyser();
+  analyser.fftSize = 256;
+  source.connect(analyser);
+  visIdle.style.display = 'none';
+  drawWaveform();
+
+  // Start recorder
+  audioChunks = [];
+  const mimeType = getSupportedMimeType();
+  mediaRecorder = new MediaRecorder(stream, mimeType ? { mimeType } : {});
+  mediaRecorder.ondataavailable = e => { if (e.data.size > 0) audioChunks.push(e.data); };
+  mediaRecorder.onstop = processRecording;
+  mediaRecorder.start(1000);
+
+  isRecording = true;
+  seconds = 0;
+  timerInterval = setInterval(() => { seconds++; timerEl.textContent = fmt(seconds); }, 1000);
+
+  btn.textContent = '⏹  Parar y guardar';
+  btn.className = 'btn-rec recording';
+  timerEl.className = 'timer recording';
+  setStatus('🔴 Grabando...', '');
+}
+
+function stopRecording() {
+  isRecording = false;
+  if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  clearInterval(timerInterval);
+  cancelAnimationFrame(animFrame);
+  visIdle.style.display = 'flex';
+
+  btn.textContent = '⏳  Guardando...';
+  btn.className = 'btn-rec uploading';
+  btn.disabled = true;
+  timerEl.className = 'timer';
+  setStatus('Procesando audio...', 'uploading');
+}
+
+async function processRecording() {
+  const nombre = document.getElementById('clientName').value.trim();
+  const tipo = document.getElementById('tipo').value;
+  const ext = getExtension();
+  const fecha = new Date().toLocaleDateString('es-ES').replace(/\//g, '-');
+  const hora = new Date().toLocaleTimeString('es-ES', {hour:'2-digit', minute:'2-digit'}).replace(':', 'h');
+  const fileName = `${tipo} con ${nombre} ${fecha} ${hora}.${ext}`;
+  const blob = new Blob(audioChunks, { type: mediaRecorder.mimeType || 'audio/webm' });
+  const duration = seconds;
+
+  // Convert to base64
+  setStatus('⬆️ Subiendo a Google Drive...', 'uploading');
+  const reader = new FileReader();
+  reader.onload = async function() {
+    const base64 = reader.result.split(',')[1];
+
+    try {
+      // Send to GAS as text/plain to avoid CORS preflight
+      const response = await fetch(GAS_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        body: JSON.stringify({
+          action: 'save_audio',
+          audioData: base64,
+          fileName: fileName
+        })
+      });
+
+      const result = await response.json();
+      if (result.ok) {
+        addToHistory(nombre, fileName, duration, 'drive');
+        setStatus(`✅ Guardado en Drive: ${fileName}`, 'ok');
+      } else {
+        throw new Error(result.error || 'Error desconocido');
+      }
+    } catch (err) {
+      // Fallback: download locally
+      downloadLocally(blob, fileName);
+      addToHistory(nombre, fileName, duration, 'local');
+      setStatus(`📥 Sin conexión a Drive — guardado localmente: ${fileName}`, 'error');
+    }
+
+    resetBtn(nombre);
+  };
+  reader.readAsDataURL(blob);
+}
+
+function downloadLocally(blob, fileName) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function resetBtn(nombre) {
+  btn.textContent = '⏺\u00a0 Iniciar grabación';
+  btn.className = 'btn-rec idle';
+  btn.disabled = false;
+  timerEl.textContent = '00:00';
+  timerEl.className = 'timer';
+  document.getElementById('clientName').value = '';
+}
+
+// ── HISTORY ───────────────────────────────────────────────────────────────
+function addToHistory(nombre, fileName, duration, source) {
+  history.unshift({ nombre, fileName, duration, source, time: new Date().toLocaleTimeString('es-ES', {hour:'2-digit',minute:'2-digit'}) });
+  document.getElementById('historySection').style.display = 'block';
+  document.getElementById('historyList').innerHTML = history.map(h => `
+    <div class="history-item">
+      <div class="h-dot" style="background:${h.source==='drive'?'#2ecc71':'#f1c40f'}"></div>
+      <div class="h-info">
+        <div class="h-name">${h.nombre}</div>
+        <div class="h-meta">${h.time} · ${fmt(h.duration)}</div>
+      </div>
+      <span class="h-badge">${h.source==='drive'?'✓ Drive':'↓ Local'}</span>
+    </div>`).join('');
+}
+
+// ── VISUALIZER ────────────────────────────────────────────────────────────
+function drawWaveform() {
+  canvas.width = canvas.offsetWidth * window.devicePixelRatio;
+  canvas.height = canvas.offsetHeight * window.devicePixelRatio;
+  ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+  const w = canvas.offsetWidth;
+  const h = canvas.offsetHeight;
+  const buf = new Uint8Array(analyser.frequencyBinCount);
+
+  function draw() {
+    animFrame = requestAnimationFrame(draw);
+    analyser.getByteFrequencyData(buf);
+    ctx.fillStyle = '#22222e';
+    ctx.fillRect(0, 0, w, h);
+    const barW = w / buf.length * 2;
+    buf.forEach((v, i) => {
+      const barH = (v / 255) * h;
+      const alpha = 0.3 + (v / 255) * 0.7;
+      ctx.fillStyle = `rgba(168, 125, 232, ${alpha})`;
+      ctx.fillRect(i * barW, h - barH, barW - 1, barH);
+    });
+  }
+  draw();
+}
+
+// ── UTILS ─────────────────────────────────────────────────────────────────
+function fmt(s) {
+  return `${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;
+}
+
+function setStatus(msg, cls) {
+  statusEl.textContent = msg;
+  statusEl.className = 'status ' + (cls || '');
+}
+
+function getSupportedMimeType() {
+  const types = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'];
+  return types.find(t => MediaRecorder.isTypeSupported(t)) || '';
+}
+
+function getExtension() {
+  const mime = getSupportedMimeType();
+  if (mime.includes('ogg')) return 'ogg';
+  if (mime.includes('mp4')) return 'mp4';
+  return 'webm';
+}
+</script>
+</body>
+</html>
